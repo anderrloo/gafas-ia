@@ -76,6 +76,13 @@ jobs:
           # Si la app se ha cerrado sola, esta línea falla y nos enteramos.
           xcrun simctl spawn "$ID" launchctl list | grep com.anderrloo.gafasia
           grep "SDK de Meta" app.log || echo "El SDK de Meta ha arrancado bien"
+          # Una captura de cada pestaña.
+          for P in 1 2 3; do
+            xcrun simctl terminate "$ID" com.anderrloo.gafasia
+            xcrun simctl launch "$ID" com.anderrloo.gafasia -demo YES -pestana $P
+            sleep 5
+            xcrun simctl io "$ID" screenshot captura$P.png
+          done
 
       - name: Informe si la app se ha cerrado sola
         if: failure()
@@ -89,5 +96,5 @@ jobs:
         if: always()
         with:
           name: captura
-          path: captura.png
+          path: captura*.png
           if-no-files-found: ignore

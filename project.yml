@@ -72,3 +72,9 @@ targets:
         NSBluetoothAlwaysUsageDescription: Para conectar con tus gafas.
         NSMicrophoneUsageDescription: Para escuchar tu pregunta.
         NSSpeechRecognitionUsageDescription: Para convertir tu pregunta en texto.
+        NSLocationWhenInUseUsageDescription: Para guardar dónde aparcas y encontrar sitios, paradas y edificios cercanos.
+        NSCalendarsFullAccessUsageDescription: Para leerte la agenda y crear los eventos que pidas.
+        NSRemindersFullAccessUsageDescription: Para leer y crear los recordatorios que pidas.
+        # Los PDF escaneados se ven en la app Archivos.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
