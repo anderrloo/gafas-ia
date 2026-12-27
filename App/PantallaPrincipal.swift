@@ -67,7 +67,7 @@ struct PantallaPrincipal: View {
       if !asistente.respuesta.isEmpty {
         Text(asistente.respuesta).font(.title3).textSelection(.enabled)
       }
-      if let error = asistente.error ?? asistente.gafas.aviso {
+      if let error = asistente.error ?? asistente.gafas.aviso ?? asistente.gafas.falloDelSDK {
         Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
       }
       if asistente.pregunta.isEmpty && asistente.respuesta.isEmpty && asistente.error == nil {

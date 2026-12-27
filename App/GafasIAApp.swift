@@ -1,4 +1,3 @@
-import MWDATCore
 import SwiftUI
 
 @main
@@ -6,12 +5,9 @@ struct GafasIAApp: App {
   @Environment(\.scenePhase) private var momento
 
   init() {
-    // Hay que arrancar el SDK de Meta antes que nada.
-    do {
-      try Wearables.configure()
-    } catch {
-      Asistente.compartido.error = "El SDK de Meta no ha arrancado: \(error.localizedDescription)"
-    }
+    // Crear el asistente arranca también el SDK de Meta. Se hace nada más abrir la app
+    // para que esté listo cuando Meta AI nos devuelva un enlace.
+    _ = Asistente.compartido
   }
 
   var body: some Scene {

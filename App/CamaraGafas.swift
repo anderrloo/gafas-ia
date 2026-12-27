@@ -11,12 +11,24 @@ final class CamaraGafas {
   private(set) var hayGafas = false
   var aviso: String?
 
-  @ObservationIgnored private let meta: any WearablesInterface
-  @ObservationIgnored private let selector: AutoDeviceSelector
+  /// Si el SDK de Meta no arranca, aquí queda el motivo y `meta` se queda vacío:
+  /// la app abre igual y se puede probar con fotos de la galería.
+  private(set) var falloDelSDK: String?
+
+  @ObservationIgnored private var meta: (any WearablesInterface)?
+  @ObservationIgnored private var selector: AutoDeviceSelector?
   @ObservationIgnored private var sesion: DeviceSession?
   @ObservationIgnored private var ultimoVideo: MWDATCamera.Stream?
 
   init() {
+    do {
+      // Hay que configurar el SDK antes de usar Wearables.shared; si no, la app se cierra.
+      try Wearables.configure()
+    } catch {
+      falloDelSDK = "El SDK de Meta no ha arrancado: \(error)"
+      NSLog("%@", falloDelSDK ?? "")
+      return
+    }
     let meta = Wearables.shared
     let selector = AutoDeviceSelector(wearables: meta)
     self.meta = meta
@@ -33,39 +45,46 @@ final class CamaraGafas {
   // MARK: Vincular con la app Meta AI
 
   func vincular() {
-    intentar { try await self.meta.startRegistration() }
+    intentar { try await $0.startRegistration() }
   }
 
   func desvincular() {
     cerrarSesion()
-    intentar { try await self.meta.startUnregistration() }
+    intentar { try await $0.startUnregistration() }
   }
 
   func actualizarGafas() {
-    intentar { try await self.meta.openDATGlassesAppUpdate() }
+    intentar { try await $0.openDATGlassesAppUpdate() }
   }
 
   /// Meta AI vuelve a esta app con un enlace después de vincular o de dar permiso.
   func recibir(url: URL) {
     let datos = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
     guard datos?.contains(where: { $0.name == "metaWearablesAction" }) == true else { return }
-    intentar { _ = try await self.meta.handleUrl(url) }
+    intentar { _ = try await $0.handleUrl(url) }
   }
 
-  private func intentar(_ accion: @escaping @MainActor () async throws -> Void) {
+  private func intentar(_ accion: @escaping @MainActor (any WearablesInterface) async throws -> Void) {
     aviso = nil
+    guard let meta else {
+      aviso = falloDelSDK
+      return
+    }
     Task {
-      do { try await accion() } catch { aviso = error.localizedDescription }
+      do { try await accion(meta) } catch { aviso = error.localizedDescription }
     }
   }
 
   // MARK: Fotos
 
   func sacarFoto() async throws -> UIImage {
+    guard let meta, let selector else {
+      throw ErrorIA(mensaje: falloDelSDK ?? "El SDK de Meta no está disponible.")
+    }
     guard registro == .registered else {
       throw ErrorIA(mensaje: "Primero vincula las gafas en Ajustes.")
     }
-    let sesion = try await sesionAbierta()
+    let sesion = try await sesionAbierta(meta, selector)
     if try await meta.checkPermissionStatus(.camera) != .granted {
       // Salta un momento a la app Meta AI para pedir el permiso y vuelve.
       guard try await meta.requestPermission(.camera) == .granted else {
@@ -81,7 +100,9 @@ final class CamaraGafas {
   }
 
   /// Conectar tarda unos segundos, así que se reutiliza la sesión si sigue abierta.
-  private func sesionAbierta() async throws -> DeviceSession {
+  private func sesionAbierta(
+    _ meta: any WearablesInterface, _ selector: AutoDeviceSelector
+  ) async throws -> DeviceSession {
     if let actual = sesion {
       if actual.state == .started { return actual }
       cerrarSesion()

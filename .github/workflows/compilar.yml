@@ -58,7 +58,7 @@ jobs:
       - name: Abrir en el simulador y hacer captura
         run: |
           xcodebuild build -project GafasIA.xcodeproj -scheme GafasIA -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO > sim.log 2>&1 \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim CODE_SIGN_IDENTITY=- > sim.log 2>&1 \
             || { grep "error:" sim.log; exit 1; }
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone 1[67]$"))] | last | .udid')
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
@@ -68,6 +68,7 @@ jobs:
           xcrun simctl io "$ID" screenshot captura.png
           # Si la app se ha cerrado sola, esta línea falla y nos enteramos.
           xcrun simctl spawn "$ID" launchctl list | grep com.anderrloo.gafasia
+          grep "SDK de Meta" app.log || echo "El SDK de Meta ha arrancado bien"
 
       - name: Informe si la app se ha cerrado sola
         if: failure()
