@@ -29,6 +29,13 @@ jobs:
       - name: Probar la lógica
         run: swift test --package-path Nucleo
 
+      # Si un servicio externo está caído, se ve aquí pero no impide compilar.
+      - name: Probar los servicios de verdad
+        continue-on-error: true
+        env:
+          SERVICIOS: "1"
+        run: swift test --package-path Nucleo --filter ServiciosRealesTests
+
       - name: Crear el proyecto
         run: brew install xcodegen && xcodegen generate
 

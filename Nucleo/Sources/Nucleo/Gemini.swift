@@ -18,19 +18,41 @@ enum ModeloGemini: String, CaseIterable, Identifiable {
   }
 }
 
-enum ModoRuta: String {
-  case andando, coche, transporte, bici
-}
-
-/// Lo que puede devolver la IA: una frase para decir en alto o una orden de abrir una ruta.
-enum RespuestaIA: Equatable {
-  case hablar(String)
-  case ruta(destino: String, modo: ModoRuta)
-}
-
 struct Turno: Equatable {
   let pregunta: String
   let respuesta: String
+}
+
+/// Una orden de la IA: "usa esta herramienta con estos datos".
+struct Llamada {
+  let id: String?
+  let nombre: String
+  let datos: [String: Any]
+
+  func texto(_ clave: String) -> String? {
+    guard let valor = datos[clave] as? String else { return nil }
+    let limpio = valor.trimmingCharacters(in: .whitespacesAndNewlines)
+    return limpio.isEmpty ? nil : limpio
+  }
+  /// La IA a veces manda los números como texto ("2,50").
+  func numero(_ clave: String) -> Double? {
+    if let numero = datos[clave] as? NSNumber { return numero.doubleValue }
+    return texto(clave).flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) }
+  }
+  func siNo(_ clave: String) -> Bool? {
+    if let valor = datos[clave] as? Bool { return valor }
+    return texto(clave).map { ["true", "si", "sí"].contains($0.lowercased()) }
+  }
+  func lista(_ clave: String) -> [String] {
+    datos[clave] as? [String] ?? texto(clave).map { [$0] } ?? []
+  }
+}
+
+struct RespuestaModelo {
+  /// Se devuelve tal cual en la siguiente vuelta: lleva firmas que Gemini comprueba.
+  let crudo: [String: Any]
+  let texto: String
+  let llamadas: [Llamada]
 }
 
 /// Prepara lo que se envía a Gemini e interpreta lo que devuelve.
@@ -39,86 +61,62 @@ enum Gemini {
     URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(modelo.rawValue):generateContent")!
   }
 
-  static func instrucciones(perfil: String) -> String {
-    var texto = """
-      Eres un asistente que habla al oído de una persona que lleva gafas con cámara. \
-      La foto es lo que está mirando ahora mismo.
-      Responde en el idioma de la pregunta, normalmente español de España. Una a tres frases cortas, \
-      sin listas, sin símbolos y sin preámbulos, porque la respuesta se lee en voz alta.
-      Da primero la respuesta directa. Si te pide elegir, elige una opción y di por qué en una frase.
-      No inventes precios, textos ni marcas: usa solo lo que se lea en la foto. Si no se lee bien, \
-      dilo y pide que se acerque.
-      Si te pide leer o traducir algo, puedes alargarte lo necesario.
-      Con medicamentos, limítate a leer lo que pone el envase y remite al prospecto o a un farmacéutico \
-      para dosis y uso.
-      No identifiques a personas por su cara.
-      Si quiere ir a un sitio, usa la función abrir_ruta.
-      """
-    let limpio = perfil.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !limpio.isEmpty {
-      texto += "\nLo que la persona te ha contado de sí misma (úsalo solo si viene al caso): \(limpio)"
+  static func mensaje(_ texto: String, fotos: [Data] = []) -> [String: Any] {
+    var partes: [[String: Any]] = fotos.map {
+      ["inlineData": ["mimeType": "image/jpeg", "data": $0.base64EncodedString()]]
     }
-    return texto
+    partes.append(["text": texto])
+    return ["role": "user", "parts": partes]
   }
 
-  static func cuerpo(pregunta: String, jpeg: Data?, perfil: String, historial: [Turno]) throws -> Data {
-    var contenidos: [[String: Any]] = []
-    for turno in historial {
-      contenidos.append(["role": "user", "parts": [["text": turno.pregunta]]])
-      contenidos.append(["role": "model", "parts": [["text": turno.respuesta]]])
+  static func historial(_ turnos: [Turno]) -> [[String: Any]] {
+    turnos.flatMap { turno in
+      [
+        ["role": "user", "parts": [["text": turno.pregunta]]],
+        ["role": "model", "parts": [["text": turno.respuesta]]],
+      ] as [[String: Any]]
     }
-    var partes: [[String: Any]] = []
-    if let jpeg {
-      partes.append(["inline_data": ["mime_type": "image/jpeg", "data": jpeg.base64EncodedString()]])
-    }
-    partes.append(["text": pregunta])
-    contenidos.append(["role": "user", "parts": partes])
+  }
 
-    let abrirRuta: [String: Any] = [
-      "name": "abrir_ruta",
-      "description": "Abre el mapa del móvil con la ruta hasta un sitio, con indicaciones por voz.",
-      "parameters": [
-        "type": "object",
-        "properties": [
-          "destino": ["type": "string", "description": "Nombre o dirección del sitio, lo más completo posible"],
-          "modo": ["type": "string", "enum": ["andando", "coche", "transporte", "bici"]],
-        ],
-        "required": ["destino"],
-      ] as [String: Any],
-    ]
-    let raiz: [String: Any] = [
-      "system_instruction": ["parts": [["text": instrucciones(perfil: perfil)]]],
+  /// Contesta a la IA con lo que han devuelto las herramientas, en el mismo orden en que las pidió.
+  static func resultados(_ pares: [(Llamada, [String: Any])]) -> [String: Any] {
+    let partes: [[String: Any]] = pares.map { llamada, datos in
+      var respuesta: [String: Any] = ["name": llamada.nombre, "response": datos]
+      if let id = llamada.id { respuesta["id"] = id }
+      return ["functionResponse": respuesta]
+    }
+    return ["role": "user", "parts": partes]
+  }
+
+  static func cuerpo(
+    instrucciones: String, contenidos: [[String: Any]], herramientas: [[String: Any]] = []
+  ) throws -> Data {
+    var raiz: [String: Any] = [
+      "systemInstruction": ["parts": [["text": instrucciones]]],
       "contents": contenidos,
-      "tools": [["function_declarations": [abrirRuta]]],
-      "generationConfig": ["maxOutputTokens": 4096],
+      "generationConfig": ["maxOutputTokens": 8192],
     ]
+    if !herramientas.isEmpty { raiz["tools"] = [["functionDeclarations": herramientas]] }
     return try JSONSerialization.data(withJSONObject: raiz)
   }
 
-  static func interpretar(estado: Int, datos: Data) throws -> RespuestaIA {
+  static func interpretar(estado: Int, datos: Data) throws -> RespuestaModelo {
     let raiz = (try? JSONSerialization.jsonObject(with: datos)) as? [String: Any] ?? [:]
     guard estado == 200 else { throw error(estado: estado, raiz: raiz) }
 
-    let candidato = (raiz["candidates"] as? [[String: Any]])?.first
-    let partes = (candidato?["content"] as? [String: Any])?["parts"] as? [[String: Any]] ?? []
-
-    for parte in partes {
-      guard let llamada = parte["functionCall"] as? [String: Any],
-        llamada["name"] as? String == "abrir_ruta",
-        let argumentos = llamada["args"] as? [String: Any],
-        let destino = argumentos["destino"] as? String, !destino.isEmpty
-      else { continue }
-      let modo = (argumentos["modo"] as? String).flatMap { ModoRuta(rawValue: $0) } ?? .andando
-      return .ruta(destino: destino, modo: modo)
+    let contenido = (raiz["candidates"] as? [[String: Any]])?.first?["content"] as? [String: Any] ?? [:]
+    let partes = contenido["parts"] as? [[String: Any]] ?? []
+    let llamadas = partes.compactMap { parte -> Llamada? in
+      guard let orden = parte["functionCall"] as? [String: Any], let nombre = orden["name"] as? String else { return nil }
+      return Llamada(id: orden["id"] as? String, nombre: nombre, datos: orden["args"] as? [String: Any] ?? [:])
     }
-
     // Las partes marcadas como "thought" son razonamiento interno, no la respuesta.
     let texto = partes.filter { $0["thought"] as? Bool != true }.compactMap { $0["text"] as? String }.joined()
     let limpio = Intencion.limpiarParaVoz(texto)
-    guard !limpio.isEmpty else {
+    guard !limpio.isEmpty || !llamadas.isEmpty else {
       throw ErrorIA(mensaje: "La IA no ha dado respuesta. Prueba a preguntarlo de otra forma.")
     }
-    return .hablar(limpio)
+    return RespuestaModelo(crudo: contenido, texto: limpio, llamadas: llamadas)
   }
 
   private static func error(estado: Int, raiz: [String: Any]) -> ErrorIA {
@@ -133,48 +131,7 @@ enum Gemini {
     case 500...:
       return ErrorIA(mensaje: "Gemini está saturado ahora mismo. Prueba en un momento.")
     default:
-      return ErrorIA(mensaje: "Gemini ha dado un error \(estado). \(detalle)")
+      return ErrorIA(mensaje: "Gemini ha dado un error \(estado). \(detalle.prefix(200))")
     }
-  }
-}
-
-/// Construye la dirección que abre Google Maps o Mapas de Apple.
-enum Rutas {
-  static func url(destino: String, modo: ModoRuta, google: Bool) -> URL? {
-    var partes = URLComponents()
-    partes.scheme = "https"
-    if google {
-      partes.host = "www.google.com"
-      partes.path = "/maps/dir/"
-      let viaje: String
-      switch modo {
-      case .andando: viaje = "walking"
-      case .coche: viaje = "driving"
-      case .transporte: viaje = "transit"
-      case .bici: viaje = "bicycling"
-      }
-      partes.queryItems = [
-        URLQueryItem(name: "api", value: "1"),
-        URLQueryItem(name: "destination", value: destino),
-        URLQueryItem(name: "travelmode", value: viaje),
-        // Pide empezar a guiar directamente, sin quedarse en el resumen de la ruta.
-        URLQueryItem(name: "dir_action", value: "navigate"),
-      ]
-    } else {
-      partes.host = "maps.apple.com"
-      partes.path = "/"
-      let viaje: String
-      switch modo {
-      case .andando: viaje = "w"
-      case .coche: viaje = "d"
-      case .transporte: viaje = "r"
-      case .bici: viaje = "b"
-      }
-      partes.queryItems = [
-        URLQueryItem(name: "daddr", value: destino),
-        URLQueryItem(name: "dirflg", value: viaje),
-      ]
-    }
-    return partes.url
   }
 }
