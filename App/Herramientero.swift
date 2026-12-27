@@ -312,7 +312,7 @@ extension Asistente {
       ficha = Servicios.objeto(try await bajar(base + "medicamento", ["cn": codigo]))
     }
     guard let registro = ficha["nregistro"] as? String else {
-      throw ErrorIA(mensaje: "No encuentro ese medicamento en CIMA. Haz falta el nombre o que se vea el código de barras.")
+      throw ErrorIA(mensaje: "No encuentro ese medicamento en CIMA. Hace falta el nombre o que se vea el código de barras.")
     }
 
     let sobre = d.texto("sobre")
