@@ -1,0 +1,25 @@
+name: Sonda de servicios
+on: push
+permissions:
+  contents: read
+jobs:
+  sonda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          set +e
+          UA="GafasIA/2.0 (https://github.com/anderrloo/gafas-ia)"
+          g() { echo "=== $1"; curl -sSL -m 40 -A "$UA" -o "$2" -w "%{http_code} %{content_type} %{size_download} %{url_effective}\n" "$1"; }
+          g "https://www.vitoria-gasteiz.org/we001/http/vgTransit/google_transit.zip" gtfs.zip
+          unzip -l gtfs.zip; mkdir g; unzip -qo gtfs.zip -d g; for f in g/*.txt; do echo "--- $f $(wc -l < $f)"; head -3 $f; done
+          for u in "http://www.vitoria-gasteiz.org/vgTransit/realTime/tripUpdates.pb" "https://www.vitoria-gasteiz.org/vgTransit/realTime/tripUpdates.pb" "https://www.vitoria-gasteiz.org/we001/http/vgTransit/realTime/tripUpdates.pb"; do g "$u" rt.pb; head -c 200 rt.pb | xxd | head -14; done
+          g "https://es.wikipedia.org/w/api.php?action=query&format=json&generator=geosearch&ggscoord=42.8467%7C-2.6716&ggsradius=300&ggslimit=3&prop=extracts&exintro=1&explaintext=1&exlimit=3" w1; head -c 900 w1
+          g "https://es.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrsearch=Catedral%20de%20Santa%20Mar%C3%ADa%20Vitoria&gsrlimit=2&prop=extracts&exintro=1&explaintext=1&exlimit=2" w2; head -c 700 w2
+          g "https://world.openfoodfacts.org/api/v2/product/8480000160072.json?fields=product_name,product_name_es,brands,quantity,nutriments,ingredients_text_es,ingredients_text,allergens_tags,nutriscore_grade" off; head -c 900 off
+          g "https://api.open-meteo.com/v1/forecast?latitude=42.85&longitude=-2.67&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2" om; head -c 1200 om
+          g "https://api.frankfurter.dev/v1/latest?base=EUR&symbols=USD" fr; cat fr
+          g "https://cima.aemps.es/cima/rest/medicamento?cn=712729" c1; head -c 1500 c1
+          g "https://cima.aemps.es/cima/rest/medicamentos?nombre=adiro" c2; head -c 500 c2
+          g "https://cima.aemps.es/cima/rest/docSegmentado/contenido/1?nregistro=62825&seccion=4.5" c3; head -c 900 c3
+          true
