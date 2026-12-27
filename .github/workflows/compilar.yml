@@ -63,11 +63,19 @@ jobs:
           ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone 1[67]$"))] | last | .udid')
           xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" build-sim/Build/Products/Debug-iphonesimulator/GafasIA.app
-          xcrun simctl launch "$ID" com.anderrloo.gafasia -demo YES
+          xcrun simctl launch --stdout="$PWD/app.log" --stderr="$PWD/app.log" "$ID" com.anderrloo.gafasia -demo YES
           sleep 12
           xcrun simctl io "$ID" screenshot captura.png
           # Si la app se ha cerrado sola, esta línea falla y nos enteramos.
           xcrun simctl spawn "$ID" launchctl list | grep com.anderrloo.gafasia
+
+      - name: Informe si la app se ha cerrado sola
+        if: failure()
+        run: |
+          cat app.log || true
+          for f in ~/Library/Logs/DiagnosticReports/GafasIA*.ips; do
+            tail -n +2 "$f" | jq -r '.exception, .termination, .asi, (.threads[] | select(.triggered) | .frames[:25][] | "\(.symbol // "?") \(.sourceFile // "") \(.sourceLine // "")")' || head -c 6000 "$f"
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
