@@ -1,0 +1,77 @@
+# Cada vez que se sube código, GitHub compila la app en un Mac suyo.
+# El resultado es GafasIA.ipa, que se instala desde Windows con Sideloadly.
+name: Compilar app
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compilar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Elegir el Xcode estable más nuevo
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Probar la lógica
+        run: swift test --package-path Nucleo
+
+      - name: Crear el proyecto
+        run: brew install xcodegen && xcodegen generate
+
+      - name: Compilar para iPhone
+        run: |
+          set -o pipefail
+          xcodebuild build -project GafasIA.xcodeproj -scheme GafasIA -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log | grep -E "error:|warning: |BUILD" | sort -u
+
+      - name: Errores de compilación
+        if: failure()
+        run: grep -E -A4 "error:" build.log | head -200 || true
+
+      - name: Empaquetar
+        run: |
+          mkdir -p salida/Payload
+          cp -R build/Build/Products/Release-iphoneos/GafasIA.app salida/Payload/
+          cd salida && zip -qry GafasIA.ipa Payload && ls -lh GafasIA.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GafasIA
+          path: salida/GafasIA.ipa
+          if-no-files-found: error
+
+      - name: Abrir en el simulador y hacer captura
+        run: |
+          xcodebuild build -project GafasIA.xcodeproj -scheme GafasIA -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build-sim CODE_SIGNING_ALLOWED=NO > sim.log 2>&1 \
+            || { grep "error:" sim.log; exit 1; }
+          ID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone 1[67]$"))] | last | .udid')
+          xcrun simctl boot "$ID" && xcrun simctl bootstatus "$ID" -b
+          xcrun simctl install "$ID" build-sim/Build/Products/Debug-iphonesimulator/GafasIA.app
+          xcrun simctl launch "$ID" com.anderrloo.gafasia -demo YES
+          sleep 12
+          xcrun simctl io "$ID" screenshot captura.png
+          # Si la app se ha cerrado sola, esta línea falla y nos enteramos.
+          xcrun simctl spawn "$ID" launchctl list | grep com.anderrloo.gafasia
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captura
+          path: captura.png
+          if-no-files-found: ignore
