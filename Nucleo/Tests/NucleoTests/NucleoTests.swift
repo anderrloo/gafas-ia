@@ -145,6 +145,16 @@ final class NucleoTests: XCTestCase {
     XCTAssertNil(Servicios.parrafos(texto, sobre: "warfarina"))
   }
 
+  func testPrefiereElMedicamentoSinCombinar() {
+    let lista: [[String: Any]] = [
+      ["nregistro": "1", "nombre": "GRIPPOSTAD CON IBUPROFENO", "vtm": ["nombre": "ibuprofeno + fenilefrina"]],
+      ["nregistro": "2", "nombre": "IBUPROFENO CINFA", "vtm": ["nombre": "ibuprofeno"]],
+      ["nregistro": "3", "nombre": "IBUPROFENO KERN", "vtm": ["nombre": "ibuprofeno"]],
+    ]
+    XCTAssertEqual(Servicios.mejorMedicamento(lista, nombre: "Ibuprofeno"), "2")
+    XCTAssertNil(Servicios.mejorMedicamento([], nombre: "x"))
+  }
+
   func testRutas() throws {
     let google = try XCTUnwrap(Rutas.url(destino: "Plaza España, Vitoria", modo: .andando, google: true)).absoluteString
     XCTAssertTrue(google.contains("travelmode=walking") && google.contains("dir_action=navigate"))

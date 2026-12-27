@@ -36,6 +36,9 @@ final class Asistente {
   /// Las últimas fotos de esta sesión; la última es la que se enseña.
   private(set) var fotos: [UIImage] = []
   @ObservationIgnored private(set) var codigos: [String] = []
+  @ObservationIgnored private var horaDeLaFoto = Date.distantPast
+  /// Pasado un minuto y medio ya no vale como "lo que estoy viendo".
+  var hayFotoReciente: Bool { !fotos.isEmpty && horaDeLaFoto.timeIntervalSinceNow > -90 }
 
   // MARK: Ajustes
 
@@ -286,6 +289,7 @@ final class Asistente {
 
   private func anadirFoto(_ foto: UIImage) async {
     fotos = Array((fotos + [foto]).suffix(10))
+    horaDeLaFoto = Date()
     codigos = await Escaner.codigos(en: foto)
   }
 

@@ -110,6 +110,18 @@ enum Servicios {
     return cifras.count == 6 || cifras.count == 7 ? String(cifras.prefix(6)) : nil
   }
 
+  /// Al buscar "ibuprofeno" salen antes las combinaciones. Se prefiere el que lleva solo eso.
+  static func mejorMedicamento(_ lista: [[String: Any]], nombre: String) -> String? {
+    let buscado = Intencion.normalizar(nombre)
+    func puntos(_ ficha: [String: Any]) -> Int {
+      let principio = Intencion.normalizar((ficha["vtm"] as? [String: Any])?["nombre"] as? String ?? "")
+      let marca = Intencion.normalizar(ficha["nombre"] as? String ?? "")
+      return (principio == buscado ? 2 : 0) + (marca.hasPrefix(buscado) ? 1 : 0)
+    }
+    let mejor = lista.enumerated().max { (puntos($0.element), -$0.offset) < (puntos($1.element), -$1.offset) }
+    return mejor?.element["nregistro"] as? String
+  }
+
   /// El resumen lo redacta el móvil con los datos oficiales, sin pasar por la IA.
   static func resumenMedicamento(_ ficha: [String: Any]) -> String {
     let nombre = (ficha["nombre"] as? String ?? "Medicamento").capitalized

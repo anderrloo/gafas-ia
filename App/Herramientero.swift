@@ -135,9 +135,9 @@ extension Asistente {
       compartir = Compartible(cosas: [d.texto("texto") ?? ""])
       return .datos(["ok": true, "nota": "Queda en pantalla para compartir o copiar."])
     case .crear_pdf:
-      let paginas = min(fotos.count, max(1, Int(d.numero("paginas") ?? 1)))
-      if fotos.isEmpty { try await mirar() }
-      let archivo = try await Escaner.pdf(Array(fotos.suffix(max(1, paginas))), nombre: d.texto("nombre") ?? "documento")
+      if !hayFotoReciente { try await mirar() }
+      let paginas = min(10, max(1, Int(d.numero("paginas") ?? 1)))
+      let archivo = try await Escaner.pdf(Array(fotos.suffix(paginas)), nombre: d.texto("nombre") ?? "documento")
       compartir = Compartible(cosas: [archivo])
       return .datos(["ok": true, "archivo": archivo.lastPathComponent, "donde": "En Archivos, carpeta Gafas IA"])
     case .buscar_objeto: return .datos(try await buscarObjeto(d.texto("objeto") ?? ""))
@@ -184,7 +184,7 @@ extension Asistente {
     var avisos: [String] = []
     if d.siNo("con_foto") == true {
       do {
-        if fotos.isEmpty { try await mirar() }
+        if !hayFotoReciente { try await mirar() }
         registro.foto = fotos.last.flatMap { almacen.guardarFoto($0) }
       } catch { avisos.append("Sin foto: \(error.localizedDescription)") }
     }
@@ -305,7 +305,7 @@ extension Asistente {
     // Si se pide por nombre manda el nombre; el código de la foto solo se usa cuando no hay nombre.
     if let nombre = d.texto("nombre"), d.texto("codigo") == nil {
       let lista = Servicios.objeto(try await bajar(base + "medicamentos", ["nombre": nombre, "comerc": "1"]))
-      let registro = (lista["resultados"] as? [[String: Any]])?.first?["nregistro"] as? String
+      let registro = Servicios.mejorMedicamento(lista["resultados"] as? [[String: Any]] ?? [], nombre: nombre)
       guard let registro else { throw ErrorIA(mensaje: "CIMA no tiene ningún medicamento comercializado con ese nombre.") }
       ficha = Servicios.objeto(try await bajar(base + "medicamento", ["nregistro": registro]))
     } else if let codigo {
