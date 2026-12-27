@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   compilar:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +61,22 @@ jobs:
           name: GafasIA
           path: salida/GafasIA.ipa
           if-no-files-found: error
+
+  # La prueba en un iPhone simulado va aparte: si no hay máquina libre, la app sale igual.
+  simulador:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Elegir el Xcode estable más nuevo
+        run: |
+          XC=$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)
+          sudo xcode-select -s "$XC"
+          xcodebuild -version
+
+      - name: Crear el proyecto
+        run: brew install xcodegen && xcodegen generate
 
       - name: Abrir en el simulador y hacer captura
         run: |
