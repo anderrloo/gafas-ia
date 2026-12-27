@@ -8,6 +8,10 @@ enum Escaner {
     await Task.detached {
       guard let foto = imagen.cgImage else { return [] }
       let peticion = VNDetectBarcodesRequest()
+      #if targetEnvironment(simulator)
+        // El simulador no tiene el chip que usan las versiones nuevas del lector.
+        peticion.revision = VNDetectBarcodesRequestRevision1
+      #endif
       try? VNImageRequestHandler(cgImage: foto, orientation: imagen.orientacion).perform([peticion])
       let textos = (peticion.results ?? []).compactMap(\.payloadStringValue)
       return Array(Set(textos)).sorted()

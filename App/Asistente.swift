@@ -282,9 +282,9 @@ final class Asistente {
   func mirar() async throws {
     let antes = fase
     fase = .mirando
+    defer { fase = antes }  // también si la cámara falla
     let foto = try await gafas.sacarFoto()
     await anadirFoto(foto)
-    fase = antes
   }
 
   func anadirFoto(_ foto: UIImage) async {
