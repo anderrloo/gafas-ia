@@ -202,8 +202,8 @@ final class ServiciosRealesTests: XCTestCase {
     let resumen = Servicios.resumenMedicamento(ficha)
     print("CIMA", resumen)
     XCTAssertTrue(resumen.lowercased().contains("acetilsalicilico"))
-    let texto = try XCTUnwrap(
-      Servicios.apartado(try await bajar("https://cima.aemps.es/cima/rest/docSegmentado/contenido/1?nregistro=62825&seccion=4.5")))
+    let seccion = try await bajar("https://cima.aemps.es/cima/rest/docSegmentado/contenido/1?nregistro=62825&seccion=4.5")
+    let texto = try XCTUnwrap(Servicios.apartado(seccion))
     print("CIMA 4.5", texto.prefix(200))
     XCTAssertFalse(texto.contains("<") && texto.contains("style="))
     XCTAssertNotNil(Servicios.parrafos(texto, sobre: "metotrexato"))
