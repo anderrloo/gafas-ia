@@ -76,6 +76,14 @@ jobs:
           # Si la app se ha cerrado sola, esta línea falla y nos enteramos.
           xcrun simctl spawn "$ID" launchctl list | grep com.anderrloo.gafasia
           grep "SDK de Meta" app.log || echo "El SDK de Meta ha arrancado bien"
+          # Ejecuta las herramientas dentro de la app, como si estuviera en Vitoria.
+          xcrun simctl terminate "$ID" com.anderrloo.gafasia
+          for P in location calendar reminders; do xcrun simctl privacy "$ID" grant $P com.anderrloo.gafasia || true; done
+          xcrun simctl location "$ID" set 42.8467,-2.6716
+          xcrun simctl launch --stdout="$PWD/prueba.log" --stderr="$PWD/prueba.log" "$ID" com.anderrloo.gafasia -autoprueba YES
+          for i in $(seq 1 60); do grep -q "AUTOPRUEBA FIN" prueba.log && break; sleep 3; done
+          xcrun simctl io "$ID" screenshot captura-prueba.png
+          grep AUTOPRUEBA prueba.log || tail -50 prueba.log
           # Una captura de cada pestaña.
           for P in 1 2 3; do
             xcrun simctl terminate "$ID" com.anderrloo.gafasia

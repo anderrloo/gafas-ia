@@ -15,6 +15,9 @@ struct GafasIAApp: App {
       Pestanas()
         .environment(Asistente.compartido)
         .preferredColorScheme(.dark)
+        #if DEBUG
+          .task { if UserDefaults.standard.bool(forKey: "autoprueba") { await Asistente.compartido.autoprueba() } }
+        #endif
         .onOpenURL { Asistente.compartido.gafas.recibir(url: $0) }
         .onChange(of: momento) { _, nuevo in
           if nuevo == .background { Asistente.compartido.alSalir() }

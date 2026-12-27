@@ -287,7 +287,7 @@ final class Asistente {
     fase = antes
   }
 
-  private func anadirFoto(_ foto: UIImage) async {
+  func anadirFoto(_ foto: UIImage) async {
     fotos = Array((fotos + [foto]).suffix(10))
     horaDeLaFoto = Date()
     codigos = await Escaner.codigos(en: foto)
